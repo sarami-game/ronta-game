@@ -1136,10 +1136,10 @@ function spawnWorld() {
       });
     }
 
-    if (superHardMode && newW > 260) {
-      // スーパーハード：避けられる間隔（220px以上）を保ちつつコラ！を激増
-      const minGap = 225;
-      const count = newW > 500 ? 2 : 1;
+    if (superHardMode && newW > 280 && Math.random() < 0.88) {
+      // スーパーハード：避けられる間隔（275px以上）を保ちつつコラ！を多く配置
+      const minGap = 275;
+      const count = (newW > 560 && Math.random() < 0.72) ? 2 : 1;
       for (let eIdx = 0; eIdx < count; eIdx++) {
         const candidateX = newX + 120 + eIdx * (minGap + 55) + Math.random() * 35;
         if (candidateX > newX + newW - 70) continue;
@@ -1167,7 +1167,7 @@ function spawnWorld() {
       }
     } else if (distanceMeters > 5 && newW > 300) {
       const r = Math.random();
-      if (r < 0.40) {
+      if (distanceMeters >= 100 && r < 0.40) {
         const wallH = 44 + Math.random() * 34;
         const wx = newX + newW * 0.5;
         walls.push({ x: wx, y: GROUND_Y - wallH, w: 40, h: wallH });
