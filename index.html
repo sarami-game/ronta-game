@@ -47,6 +47,44 @@
     box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     touch-action: none;
   }
+  #retryBtn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 6;
+    background: rgba(15, 23, 42, 0.7);
+    color: #fff;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    backdrop-filter: blur(3px);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+  }
+  #retryBtn:active {
+    transform: translateY(2px);
+  }
+  #retryBtn.hidden {
+    display: none;
+  }
+  .clear-hint {
+    margin: 2px 0 0;
+    font-size: clamp(12px, 3.1vw, 14px);
+    font-weight: 700;
+    color: #ffe066;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+    letter-spacing: 0.03em;
+  }
+  .clear-hint.hidden {
+    display: none;
+  }
+  .pop-logo.super-clear {
+    color: #ffe066;
+    transform: rotate(-2deg);
+    text-shadow: 0 3px 0 #d9480f, 0 6px 0 #5c1010, 0 0 20px rgba(255, 192, 72, 0.85);
+  }
   #muteBtn {
     position: fixed;
     top: max(12px, env(safe-area-inset-top));
@@ -156,9 +194,10 @@
     position: fixed;
     inset: 0;
     border-radius: 0;
-    padding: 24px 18px;
+    justify-content: flex-start;
+    padding: max(48px, 8dvh) 18px max(120px, 18dvh);
     background: rgba(15, 23, 42, 0.88);
-    gap: 14px;
+    gap: 12px;
     z-index: 20;
     overflow-y: auto;
   }
@@ -312,6 +351,7 @@
   <button id="muteBtn" aria-label="サウンド切替">🔊</button>
   <div class="game-wrapper">
     <canvas id="gameCanvas" width="800" height="420"></canvas>
+    <button id="retryBtn" class="hidden" aria-label="やり直す">↺ やり直す</button>
 
     <div id="overlay" class="overlay title-mode">
       <div id="clearSparkles" class="clear-sparkles"></div>
@@ -326,6 +366,7 @@
           <img id="clearImg" src="clear.png" alt="クリア！">
         </div>
         <button id="startBtn" class="start-btn">スタート</button>
+        <p id="clearHint" class="clear-hint hidden">100mまで骨を一つも取らないと…？</p>
       </div>
     </div>
   </div>
@@ -377,6 +418,8 @@ const startBtn = document.getElementById('startBtn');
 const jumpArea = document.getElementById('jumpArea');
 const jumpBtn = document.getElementById('jumpBtn');
 const muteBtn = document.getElementById('muteBtn');
+const retryBtn = document.getElementById('retryBtn');
+const clearHint = document.getElementById('clearHint');
 
 // --- 画像アセット読み込み ---
 function loadImage(src) {
@@ -455,8 +498,63 @@ function playBoneSE() {
   setTimeout(() => playTone(1046.5, 0.14, 'sine', 0.09), 55);
 }
 
+function playTripleBoneSE() {
+  // 特別な3個分のキラキラ・チャイム
+  const notes = [880, 1174.66, 1567.98, 2093.0];
+  notes.forEach((freq, idx) => {
+    setTimeout(() => playTone(freq, 0.2, 'sine', 0.095), idx * 50);
+  });
+}
+
 function playStompSE() {
   playTone(220, 0.1, 'square', 0.06, 95);
+}
+
+function playSuperHardUnlockSE() {
+  // 重厚なパワーコード＋上昇アラート
+  [164.81, 246.94, 329.63].forEach((freq) => {
+    playTone(freq, 0.55, 'sawtooth', 0.055);
+  });
+  setTimeout(() => {
+    [196.00, 293.66, 392.00].forEach((freq) => {
+      playTone(freq, 0.65, 'sawtooth', 0.06);
+    });
+  }, 220);
+}
+
+function playDrumHit(type) {
+  if (isMuted || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  if (type === 'kick') {
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.11);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  } else if (type === 'snare') {
+    const bufferSize = Math.floor(audioCtx.sampleRate * 0.08);
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 1100;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.08, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+    noise.connect(filter);
+    filter.connect(g);
+    g.connect(audioCtx.destination);
+    noise.start(now);
+  }
 }
 
 function playMilestoneSE(isFifty) {
@@ -504,6 +602,20 @@ const OVER_BASS = [
   41, 0, 40, 0, 36, 0, 36, 0
 ];
 
+// スーパーハードモードBGM（Eマイナー・ハードロック系リフ）
+const ROCK_MELODY = [
+  64, 64, 67, 64, 71, 69, 67, 64,
+  64, 64, 72, 71, 69, 67, 66, 64,
+  67, 67, 71, 67, 74, 72, 71, 67,
+  69, 71, 72, 71, 69, 67, 66, 64
+];
+const ROCK_BASS = [
+  40, 40, 40, 40, 43, 43, 45, 45,
+  40, 40, 40, 40, 47, 45, 43, 42,
+  43, 43, 43, 43, 47, 47, 48, 48,
+  45, 45, 47, 47, 45, 43, 42, 40
+];
+
 function midiToFreq(m) {
   return m === 0 ? 0 : 440 * Math.pow(2, (m - 69) / 12);
 }
@@ -525,10 +637,21 @@ function scheduleNextBgmStep() {
   let melType = 'triangle';
   let melGain = 0.055;
 
+  let isRock = false;
   if (bgmMode === 'play') {
     if (gameState !== 'playing') return;
-    transpose = auraUnlocked ? 2 : 0;
-    bpm = auraUnlocked ? 156 : 132;
+    if (superHardMode) {
+      isRock = true;
+      melody = ROCK_MELODY;
+      bass = ROCK_BASS;
+      bpm = 182;
+      melType = 'sawtooth';
+      melGain = 0.042;
+      transpose = 0;
+    } else {
+      transpose = auraUnlocked ? 2 : 0;
+      bpm = auraUnlocked ? 156 : 132;
+    }
   } else if (bgmMode === 'clear') {
     if (gameState !== 'clear') return;
     melody = CLEAR_MELODY;
@@ -553,7 +676,17 @@ function scheduleNextBgmStep() {
     playTone(midiToFreq(mNote + transpose), (stepMs / 1000) * 0.9, melType, melGain);
   }
   if (bNote > 0) {
-    playTone(midiToFreq(bNote + transpose), (stepMs / 1000) * 0.95, 'sine', 0.045);
+    if (isRock) {
+      // パワーコード風（ルート＋5度）
+      playTone(midiToFreq(bNote), (stepMs / 1000) * 0.85, 'sawtooth', 0.042);
+      playTone(midiToFreq(bNote + 7), (stepMs / 1000) * 0.8, 'square', 0.022);
+    } else {
+      playTone(midiToFreq(bNote + transpose), (stepMs / 1000) * 0.95, 'sine', 0.045);
+    }
+  }
+  if (isRock) {
+    if (bgmStep % 4 === 0 || bgmStep % 8 === 6) playDrumHit('kick');
+    if (bgmStep % 4 === 2) playDrumHit('snare');
   }
 
   bgmStep++;
@@ -587,6 +720,9 @@ const AURA_THRESHOLD = 50;
 let gameState = 'title';
 let bones = 0;
 let auraUnlocked = false;
+let superHardMode = false;
+let stompInvulnTimer = 0;
+let resultShownAt = 0;
 let distanceMeters = 0;
 let elapsedSeconds = 0;
 let bestClearSeconds = Number(localStorage.getItem('rontaBestClearSec') || 0);
@@ -642,6 +778,8 @@ function formatTime(sec) {
 function initWorld() {
   bones = 0;
   auraUnlocked = false;
+  superHardMode = false;
+  stompInvulnTimer = 0;
   distanceMeters = 0;
   elapsedSeconds = 0;
   speed = BASE_SPEED;
@@ -654,7 +792,7 @@ function initWorld() {
   groundScrollX = 0;
   fairySpawnTimer = 2.5;
   player.reset();
-  grounds = [{ x: 0, w: 1250 }];
+  grounds = [{ x: 0, w: 1350 }];
   walls = [];
   enemies = [];
   treats = [];
@@ -664,15 +802,30 @@ function initWorld() {
   milestoneBanner = null;
   confetti = [];
 
-  for (let i = 0; i < 3; i++) {
+  // 一つ目の骨まで少し時間をあけて配置
+  for (let i = 0; i < 2; i++) {
     treats.push({
-      x: 340 + i * 150,
+      x: 680 + i * 185,
       y: GROUND_Y - 26,
       w: 30,
       h: 16,
-      phase: i * 0.7
+      phase: i * 0.7,
+      bouncy: false,
+      bounceAmp: 0,
+      triple: false
     });
   }
+  // 序盤に必ず1回は2段ジャンプ用の特別なキラキラ骨（3個分）を配置
+  treats.push({
+    x: 1120,
+    y: GROUND_Y - 208,
+    w: 30,
+    h: 16,
+    phase: 0,
+    bouncy: false,
+    bounceAmp: 0,
+    triple: true
+  });
 }
 
 const MILESTONE_MESSAGES = {
@@ -792,14 +945,14 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code === 'ArrowUp') {
     e.preventDefault();
     if (gameState === 'playing') jump();
-    else if (gameState === 'title' || gameState === 'gameover' || gameState === 'clear') startGame();
+    else if (gameState === 'title' || (gameState === 'gameover' && performance.now() - resultShownAt >= 600) || (gameState === 'clear' && performance.now() - resultShownAt >= 1000)) startGame();
   }
 });
 
 jumpBtn.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   if (gameState === 'playing') jump();
-  else if (gameState === 'title' || gameState === 'gameover' || gameState === 'clear') startGame();
+  else if (gameState === 'title' || (gameState === 'gameover' && performance.now() - resultShownAt >= 600) || (gameState === 'clear' && performance.now() - resultShownAt >= 1000)) startGame();
 });
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -809,8 +962,36 @@ canvas.addEventListener('pointerdown', (e) => {
 
 startBtn.addEventListener('click', (e) => {
   e.stopPropagation();
+  const guardMs = gameState === 'clear' ? 1000 : 600;
+  if ((gameState === 'gameover' || gameState === 'clear') && performance.now() - resultShownAt < guardMs) {
+    return;
+  }
   startGame();
 });
+
+retryBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  returnToTitle();
+});
+
+function returnToTitle() {
+  stopBGM();
+  initWorld();
+  gameState = 'title';
+  overlay.classList.remove('result-mode', 'hidden');
+  overlay.classList.add('title-mode');
+  titleLogoImg.classList.remove('hidden');
+  overlayTitle.classList.add('hidden');
+  overlayText.innerHTML = '骨を<strong>100個</strong>集めてクリア！<br>がんばれロン太！たくさん集めよう！';
+  gameoverArtWrap.classList.remove('show');
+  clearArtWrap.classList.remove('show');
+  clearSparkles.classList.remove('show');
+  clearSparkles.innerHTML = '';
+  clearHint.classList.add('hidden');
+  startBtn.textContent = 'スタート';
+  jumpArea.classList.add('hidden');
+  retryBtn.classList.add('hidden');
+}
 
 function startGame() {
   ensureAudio();
@@ -824,13 +1005,16 @@ function startGame() {
   clearSparkles.innerHTML = '';
   overlay.classList.remove('title-mode', 'result-mode');
   overlay.classList.add('hidden');
+  clearHint.classList.add('hidden');
   jumpArea.classList.remove('hidden');
+  retryBtn.classList.remove('hidden');
   startBGM('play');
 }
 
 function gameOver(reason) {
   stopBGM();
   gameState = 'gameover';
+  resultShownAt = performance.now();
   titleLogoImg.classList.add('hidden');
   overlayTitle.className = 'pop-logo gameover';
   overlayTitle.textContent = 'ゲームオーバー';
@@ -843,15 +1027,22 @@ function gameOver(reason) {
   overlay.classList.remove('title-mode');
   overlay.classList.add('result-mode');
   overlay.classList.remove('hidden');
+  clearHint.classList.add('hidden');
   jumpArea.classList.add('hidden');
+  retryBtn.classList.add('hidden');
   startBGM('gameover');
 }
 
-function launchClearSparkles() {
+function launchClearSparkles(isSuperHard = false) {
   clearSparkles.innerHTML = '';
-  const symbols = ['✨', '✦', '★', '♥', '♪', '✧'];
-  const colors = ['#ffe066', '#fff3bf', '#ffc9c9', '#ffd43b', '#a5d8ff', '#ffec99'];
-  for (let i = 0; i < 28; i++) {
+  const symbols = isSuperHard
+    ? ['👑', '✨', '🔥', '🏆', '★', '♥', '✧']
+    : ['✨', '✦', '★', '♥', '♪', '✧'];
+  const colors = isSuperHard
+    ? ['#ffe066', '#ff922b', '#ffd43b', '#fff3bf', '#ff6b6b', '#ffffff']
+    : ['#ffe066', '#fff3bf', '#ffc9c9', '#ffd43b', '#a5d8ff', '#ffec99'];
+  const count = isSuperHard ? 44 : 28;
+  for (let i = 0; i < count; i++) {
     const el = document.createElement('span');
     el.className = 'clear-sparkle';
     el.textContent = symbols[i % symbols.length];
@@ -870,22 +1061,33 @@ function launchClearSparkles() {
 function gameClear() {
   stopBGM();
   gameState = 'clear';
+  resultShownAt = performance.now();
   if (bestClearSeconds === 0 || elapsedSeconds < bestClearSeconds) {
     bestClearSeconds = elapsedSeconds;
     localStorage.setItem('rontaBestClearSec', bestClearSeconds.toFixed(2));
   }
   titleLogoImg.classList.add('hidden');
-  overlayTitle.className = 'pop-logo clear';
-  overlayTitle.textContent = 'CLEAR!!';
-  overlayText.innerHTML = `骨<strong>${GOAL_BONES}個</strong>達成！タイム: <strong>${formatTime(elapsedSeconds)}</strong>（ベスト: ${formatTime(bestClearSeconds)}）`;
+  if (superHardMode) {
+    overlayTitle.className = 'pop-logo super-clear';
+    overlayTitle.textContent = 'LEGEND CLEAR!!';
+    overlayText.innerHTML = `スーパーハードモード制覇！！<br>驚異のテクニック！世界一のロン太マスターだよ！！本当におめでとう！！！<br>タイム: <strong>${formatTime(elapsedSeconds)}</strong>（ベスト: ${formatTime(bestClearSeconds)}）`;
+    clearHint.textContent = '👑 あなたは伝説のロン太マスターです！ 👑';
+  } else {
+    overlayTitle.className = 'pop-logo clear';
+    overlayTitle.textContent = 'CLEAR!!';
+    overlayText.innerHTML = `骨<strong>${GOAL_BONES}個</strong>達成！タイム: <strong>${formatTime(elapsedSeconds)}</strong>（ベスト: ${formatTime(bestClearSeconds)}）`;
+    clearHint.textContent = '100mまで骨を一つも取らないと…？';
+  }
+  clearHint.classList.remove('hidden');
   gameoverArtWrap.classList.remove('show');
   clearArtWrap.classList.add('show');
-  launchClearSparkles();
+  launchClearSparkles(superHardMode);
   startBtn.textContent = 'もういちど遊ぶ';
   overlay.classList.remove('title-mode');
   overlay.classList.add('result-mode');
   overlay.classList.remove('hidden');
   jumpArea.classList.add('hidden');
+  retryBtn.classList.add('hidden');
   startBGM('clear');
 }
 
@@ -915,11 +1117,55 @@ function spawnWorld() {
         h: 16,
         phase: Math.random() * Math.PI * 2,
         bouncy,
-        bounceAmp: bouncy ? (58 + Math.random() * 34) : 0
+        bounceAmp: bouncy ? (58 + Math.random() * 34) : 0,
+        triple: false
+      });
+    }
+    // ごく稀に2段ジャンプ専用の高空キラキラ骨（3個分）を追加
+    const tripleChance = superHardMode ? 0.15 : 0.08;
+    if (distanceMeters > 15 && Math.random() < tripleChance && newW > 300) {
+      treats.push({
+        x: newX + newW * (0.4 + Math.random() * 0.25),
+        y: GROUND_Y - 208,
+        w: 30,
+        h: 16,
+        phase: Math.random() * Math.PI * 2,
+        bouncy: false,
+        bounceAmp: 0,
+        triple: true
       });
     }
 
-    if (distanceMeters > 5 && newW > 300) {
+    if (superHardMode && newW > 260) {
+      // スーパーハード：避けられる間隔（220px以上）を保ちつつコラ！を激増
+      const minGap = 225;
+      const count = newW > 500 ? 2 : 1;
+      for (let eIdx = 0; eIdx < count; eIdx++) {
+        const candidateX = newX + 120 + eIdx * (minGap + 55) + Math.random() * 35;
+        if (candidateX > newX + newW - 70) continue;
+        const tooClose = enemies.some(prev => Math.abs(prev.x - candidateX) < minGap);
+        if (tooClose) continue;
+        const isLongEnemy = Math.random() < 0.25;
+        const floatY = Math.random() < 0.42 ? GROUND_Y - 88 : GROUND_Y - 48;
+        enemies.push({
+          label: isLongEnemy ? 'いい加減にしなさい' : 'コラ！',
+          isLong: isLongEnemy,
+          x: candidateX,
+          y: floatY,
+          w: isLongEnemy ? 210 : 78,
+          h: isLongEnemy ? 42 : 38,
+          vx: isLongEnemy ? -1.3 : (-1.5 - Math.random() * 0.9),
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+      if (Math.random() < 0.16 && newW > 420) {
+        const wallH = 44 + Math.random() * 24;
+        const wx = newX + newW * 0.5;
+        if (!enemies.some(prev => Math.abs(prev.x - wx) < 160)) {
+          walls.push({ x: wx, y: GROUND_Y - wallH, w: 40, h: wallH });
+        }
+      }
+    } else if (distanceMeters > 5 && newW > 300) {
       const r = Math.random();
       if (r < 0.40) {
         const wallH = 44 + Math.random() * 34;
@@ -931,16 +1177,19 @@ function spawnWorld() {
       } else if (r < 0.90) {
         const isLongEnemy = elapsedSeconds >= 60 && Math.random() < 0.34;
         const floatY = Math.random() < 0.35 ? GROUND_Y - 84 : GROUND_Y - 48;
-        enemies.push({
-          label: isLongEnemy ? 'いい加減にしなさい' : 'コラ！',
-          isLong: isLongEnemy,
-          x: newX + newW * 0.65,
-          y: floatY,
-          w: isLongEnemy ? 210 : 78,
-          h: isLongEnemy ? 42 : 38,
-          vx: isLongEnemy ? -1.4 : (-1.8 - Math.random() * 1.4),
-          phase: Math.random() * Math.PI * 2
-        });
+        const candX = newX + newW * 0.65;
+        if (!enemies.some(prev => Math.abs(prev.x - candX) < 180)) {
+          enemies.push({
+            label: isLongEnemy ? 'いい加減にしなさい' : 'コラ！',
+            isLong: isLongEnemy,
+            x: candX,
+            y: floatY,
+            w: isLongEnemy ? 210 : 78,
+            h: isLongEnemy ? 42 : 38,
+            vx: isLongEnemy ? -1.4 : (-1.8 - Math.random() * 1.4),
+            phase: Math.random() * Math.PI * 2
+          });
+        }
       }
     }
   }
@@ -965,6 +1214,7 @@ function update(dt) {
     if (s.life <= 0) sparks.splice(i, 1);
   }
   if (shakeTimer > 0) shakeTimer--;
+  if (stompInvulnTimer > 0) stompInvulnTimer = Math.max(0, stompInvulnTimer - dt);
 
   if (milestoneBanner) {
     milestoneBanner.timer -= dt;
@@ -1000,8 +1250,23 @@ function update(dt) {
   }
 
   const auraBoost = auraUnlocked ? 1.25 : 0;
-  speed = BASE_SPEED + Math.min(2.4, elapsedSeconds / 60) + auraBoost;
+  speed = BASE_SPEED + Math.min(2.4, elapsedSeconds / 60) + auraBoost + (superHardMode ? 0.75 : 0);
   if (frameCount % 6 === 0) distanceMeters++;
+
+  // 隠し条件：100mまで骨0個でスーパーハードモード解放！
+  if (!superHardMode && bones === 0 && distanceMeters >= 100) {
+    superHardMode = true;
+    shakeTimer = 24;
+    playSuperHardUnlockSE();
+    milestoneBanner = {
+      text: '🔥 スーパーハードモード解放！ 🔥',
+      isFifty: true,
+      isSuperHard: true,
+      timer: 3.0,
+      duration: 3.0
+    };
+    startBGM('play');
+  }
 
   bgScrollX += speed * 0.22;
   groundScrollX += speed;
@@ -1138,8 +1403,32 @@ function update(dt) {
     const tHitbox = { x: t.x - 4, y: t.y + bobY - 4, w: t.w + 8, h: t.h + 8 };
     if (isRectHit(pHitbox, tHitbox)) {
       treats.splice(i, 1);
-      bones++;
-      playBoneSE();
+      const prevBones = bones;
+      const gain = t.triple ? 3 : 1;
+      bones = Math.min(GOAL_BONES, bones + gain);
+      if (t.triple) {
+        playTripleBoneSE();
+        // 取得時のキラキラ粒子バースト
+        const tx = t.x + t.w / 2;
+        const ty = t.y + bobY + t.h / 2;
+        for (let p = 0; p < 16; p++) {
+          const ang = (Math.PI * 2 * p) / 16;
+          const spd = 2 + Math.random() * 4;
+          confetti.push({
+            x: tx, y: ty,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 1.5,
+            size: 4 + Math.random() * 3,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 0.3,
+            color: p % 2 === 0 ? '#ffe066' : '#fff9db',
+            life: 24 + Math.random() * 14,
+            maxLife: 38
+          });
+        }
+      } else {
+        playBoneSE();
+      }
       if (bones >= AURA_THRESHOLD && !auraUnlocked) {
         auraUnlocked = true;
         spawnFairy();
@@ -1148,28 +1437,37 @@ function update(dt) {
         gameClear();
         return;
       }
-      if (bones % 10 === 0) {
-        triggerMilestone(bones);
+      const crossedTen = Math.floor(bones / 10) * 10;
+      if (crossedTen > Math.floor(prevBones / 10) * 10 && crossedTen < GOAL_BONES) {
+        triggerMilestone(crossedTen);
       }
     }
   }
 
+  let stompedAny = false;
+  let hitEnemyLabel = null;
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
     const bobY = Math.sin(e.phase) * 4;
     const eHitbox = { x: e.x + 4, y: e.y + bobY + 4, w: e.w - 8, h: e.h - 8 };
     if (isRectHit(pHitbox, eHitbox)) {
-      if (prevBottom <= e.y + bobY + 14 && player.vy > 0) {
+      if (prevBottom <= e.y + bobY + 22 && player.vy > 0) {
         enemies.splice(i, 1);
-        player.vy = -9.5;
-        player.jumpCount = 1;
-        player.isDoubleJumping = false;
-        playStompSE();
-      } else {
-        startEnemyHitReaction(e.label);
-        return;
+        stompedAny = true;
+      } else if (stompInvulnTimer <= 0 && !stompedAny) {
+        hitEnemyLabel = e.label;
       }
     }
+  }
+  if (stompedAny) {
+    player.vy = -9.5;
+    player.jumpCount = 1;
+    player.isDoubleJumping = false;
+    stompInvulnTimer = 0.25;
+    playStompSE();
+  } else if (hitEnemyLabel !== null) {
+    startEnemyHitReaction(hitEnemyLabel);
+    return;
   }
 
   if (player.y > canvas.height + 24) {
@@ -1295,10 +1593,34 @@ function drawBoneTreat(t) {
   ctx.translate(cx, cy);
   ctx.rotate(Math.sin(t.phase * 0.5) * 0.12);
 
-  ctx.fillStyle = t.bouncy ? 'rgba(255, 192, 203, 0.55)' : 'rgba(255, 243, 191, 0.45)';
-  ctx.beginPath();
-  ctx.arc(0, 0, t.bouncy ? 23 : 20, 0, Math.PI * 2);
-  ctx.fill();
+  if (t.triple) {
+    const pulse = 1 + Math.sin(frameCount * 0.25 + t.phase) * 0.16;
+    const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, 32 * pulse);
+    grad.addColorStop(0, 'rgba(255, 250, 205, 0.92)');
+    grad.addColorStop(0.5, 'rgba(255, 212, 59, 0.55)');
+    grad.addColorStop(1, 'rgba(255, 212, 59, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 32 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // まわりを回るキラキラ星
+    for (let s = 0; s < 4; s++) {
+      const ang = frameCount * 0.08 + s * (Math.PI / 2);
+      const sx = Math.cos(ang) * 24;
+      const sy = Math.sin(ang) * 16;
+      ctx.fillStyle = s % 2 === 0 ? '#ffffff' : '#ffe066';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // 跳ねる骨も跳ねない骨も同じエフェクト
+    ctx.fillStyle = 'rgba(255, 243, 191, 0.45)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   if (isImgReady(imgs.bone)) {
     const drawW = 44;
@@ -1318,6 +1640,17 @@ function drawBoneTreat(t) {
       ctx.fill();
       ctx.stroke();
     });
+  }
+
+  if (t.triple) {
+    ctx.font = '900 13px "Hiragino Maru Gothic ProN", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = '#7c2d12';
+    ctx.lineWidth = 3;
+    ctx.strokeText('×3', 20, -14);
+    ctx.fillStyle = '#ffe066';
+    ctx.fillText('×3', 20, -14);
   }
 
   ctx.restore();
@@ -1496,6 +1829,17 @@ function draw() {
   // スクロール背景（9枚目）
   drawBackground();
 
+  // スーパーハードモード時は背景を赤っぽくハードに演出
+  if (superHardMode) {
+    const pulse = 0.28 + Math.sin(frameCount * 0.08) * 0.05;
+    const redGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    redGrad.addColorStop(0, `rgba(153, 27, 27, ${(pulse + 0.16).toFixed(3)})`);
+    redGrad.addColorStop(0.65, `rgba(220, 38, 38, ${pulse.toFixed(3)})`);
+    redGrad.addColorStop(1, 'rgba(69, 10, 10, 0.28)');
+    ctx.fillStyle = redGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
   // 50個以上で出る雪の妖精（2枚目）
   drawFairies();
 
@@ -1558,16 +1902,26 @@ function draw() {
 
   ctx.fillStyle = '#fff9db';
   ctx.font = 'bold 21px sans-serif';
-  ctx.fillText(`骨: ${bones} / ${GOAL_BONES}${auraUnlocked ? ' ✨オーラ' : ''}`, 26, 40);
+  ctx.fillText(`骨: ${bones} / ${GOAL_BONES}${superHardMode ? ' 🔥SH' : (auraUnlocked ? ' ✨オーラ' : '')}`, 26, 40);
 
   ctx.fillStyle = 'rgba(255,255,255,0.2)';
   ctx.fillRect(26, 48, 165, 8);
   ctx.fillStyle = auraUnlocked ? '#ff922b' : '#ffd43b';
   ctx.fillRect(26, 48, 165 * Math.min(1, bones / GOAL_BONES), 8);
 
+  const distText = `${distanceMeters}m`;
+  if (distanceMeters < 100) {
+    ctx.fillStyle = '#ffe066';
+    ctx.font = 'bold 14px sans-serif';
+  } else {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '13px sans-serif';
+  }
+  ctx.fillText(distText, 26, 74);
+  const distW = ctx.measureText(distText).width;
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '13px sans-serif';
-  ctx.fillText(`${distanceMeters}m  ⏱ ${formatTime(elapsedSeconds)}`, 26, 74);
+  ctx.fillText(`  ⏱ ${formatTime(elapsedSeconds)}`, 26 + distW, 74);
 
   // 10個ごとの紙吹雪
   confetti.forEach(c => {
@@ -1598,15 +1952,19 @@ function draw() {
     const bw = tw + 38;
     const bh = 44;
 
-    ctx.fillStyle = milestoneBanner.isFifty ? 'rgba(255, 212, 59, 0.95)' : 'rgba(255, 255, 255, 0.94)';
-    ctx.strokeStyle = milestoneBanner.isFifty ? '#d9480f' : '#ff6b6b';
+    ctx.fillStyle = milestoneBanner.isSuperHard
+      ? 'rgba(153, 27, 27, 0.96)'
+      : (milestoneBanner.isFifty ? 'rgba(255, 212, 59, 0.95)' : 'rgba(255, 255, 255, 0.94)');
+    ctx.strokeStyle = milestoneBanner.isSuperHard
+      ? '#ffe066'
+      : (milestoneBanner.isFifty ? '#d9480f' : '#ff6b6b');
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 22);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = milestoneBanner.isFifty ? '#7c2d12' : '#1e293b';
+    ctx.fillStyle = milestoneBanner.isSuperHard ? '#ffe066' : (milestoneBanner.isFifty ? '#7c2d12' : '#1e293b');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(milestoneBanner.text, 0, 1);
