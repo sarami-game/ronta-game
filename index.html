@@ -392,15 +392,17 @@ const imgs = {
   bg: loadImage('bg.png'),
   ground: loadImage('ground.png'),
   bone: loadImage('bone.png'),
-  run: loadImage('ronta_run.png'),       // 12コマ（1コマ 136x144）
+  titleRonta: loadImage('title_ronta.png'),
+  run: loadImage('ronta_run.png'),       // 12コマ（1コマ 160x115）
+  jump1: loadImage('jump1.png'),
   jumpWing: loadImage('jump_wing.png'),
   hit: loadImage('hit.png'),
   fairy: loadImage('fairy.png')
 };
 
 const RUN_FRAMES = 12;
-const RUN_CELL_W = 136;
-const RUN_CELL_H = 144;
+const RUN_CELL_W = 160;
+const RUN_CELL_H = 115;
 
 // --- サウンドエンジン（Web Audio API） ---
 let audioCtx = null;
@@ -1350,24 +1352,24 @@ function drawRonta(x, y, w, h, onGround, frame) {
   const cx = x + w / 2;
   const footY = y + h + 4;
 
-  // 1) 敵ヒット時のリアクション画像（8枚目）
+  // 1) 敵ヒット時のリアクション画像
   if (player.shocked && isImgReady(imgs.hit)) {
-    const drawH = 74;
+    const drawH = 68;
     const drawW = drawH * (imgs.hit.naturalWidth / imgs.hit.naturalHeight);
     ctx.translate(cx, footY - drawH / 2);
-    ctx.rotate(-0.18);
+    ctx.rotate(-0.14);
     ctx.drawImage(imgs.hit, -drawW / 2, -drawH / 2, drawW, drawH);
     ctx.restore();
     return;
   }
 
-  // 2) 2段ジャンプ中（羽つき画像・10枚目）
+  // 2) 2段ジャンプ中（羽つき画像）
   if (player.isDoubleJumping && !player.shocked && !onGround && isImgReady(imgs.jumpWing)) {
-    const drawH = 84;
+    const drawH = 86;
     const drawW = drawH * (imgs.jumpWing.naturalWidth / imgs.jumpWing.naturalHeight);
     const flapScale = 1 + Math.sin(frame * 0.55) * 0.04;
-    const tilt = Math.sin(frame * 0.4) * 0.07;
-    ctx.translate(cx, footY - drawH / 2 + 2);
+    const tilt = Math.sin(frame * 0.4) * 0.06;
+    ctx.translate(cx, footY - drawH / 2 + 4);
     ctx.rotate(tilt);
     ctx.scale(flapScale, 1 / flapScale);
     ctx.drawImage(imgs.jumpWing, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -1375,15 +1377,27 @@ function drawRonta(x, y, w, h, onGround, frame) {
     return;
   }
 
-  // 3) 通常走行＆1段ジャンプ（12コマスプライトシート・4枚目）
+  // 3) 1段目のジャンプ画像
+  if (!onGround && !player.isDoubleJumping && !player.shocked && isImgReady(imgs.jump1)) {
+    const drawH = 66;
+    const drawW = drawH * (imgs.jump1.naturalWidth / imgs.jump1.naturalHeight);
+    const tilt = Math.max(-0.18, Math.min(0.18, player.vy * 0.015));
+    ctx.translate(cx, footY - drawH / 2);
+    ctx.rotate(tilt);
+    ctx.drawImage(imgs.jump1, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+    return;
+  }
+
+  // 4) 通常走行（12コマスプライトシート 160x115）
   if (isImgReady(imgs.run)) {
-    const drawH = 78;
+    const drawH = 66;
     const drawW = Math.round(drawH * (RUN_CELL_W / RUN_CELL_H));
-    const fi = onGround ? (Math.floor(frame * 0.32) % RUN_FRAMES) : (player.vy < 0 ? 3 : 8);
+    const fi = Math.floor(frame * 0.34) % RUN_FRAMES;
     ctx.drawImage(
       imgs.run,
       fi * RUN_CELL_W, 0, RUN_CELL_W, RUN_CELL_H,
-      cx - drawW / 2, footY - drawH + 4, drawW, drawH
+      cx - drawW / 2, footY - drawH + 2, drawW, drawH
     );
     ctx.restore();
     return;
@@ -1444,20 +1458,23 @@ function drawTitleScene() {
       ctx.drawImage(imgs.bg, x, 0, drawW, drawH);
     }
   }
-  // 左側にロン太を大きく元気に走らせる
-  if (isImgReady(imgs.run)) {
-    const drawH = 210;
-    const drawW = Math.round(drawH * (RUN_CELL_W / RUN_CELL_H));
-    const fi = Math.floor(titleFrame * 0.22) % RUN_FRAMES;
-    const bounceY = Math.abs(Math.sin(titleFrame * 0.08)) * 10;
-    const rx = 68;
-    const ry = canvas.height - drawH - 22 - bounceY;
-    // やわらかい影
+  // 左側にタイトル用ロン太を大きく元気に表示
+  if (isImgReady(imgs.titleRonta)) {
+    const drawW = 290;
+    const drawH = Math.round(drawW * (imgs.titleRonta.naturalHeight / imgs.titleRonta.naturalWidth));
+    const bounceY = Math.sin(titleFrame * 0.07) * 9;
+    const tilt = Math.sin(titleFrame * 0.05) * 0.04;
+    const rx = 185;
+    const ry = canvas.height - drawH * 0.65 - 68 + bounceY;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
     ctx.beginPath();
-    ctx.ellipse(rx + drawW * 0.5, canvas.height - 28, drawW * 0.36, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(rx, canvas.height - 36, 95, 13, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.drawImage(imgs.run, fi * RUN_CELL_W, 0, RUN_CELL_W, RUN_CELL_H, rx, ry, drawW, drawH);
+    ctx.save();
+    ctx.translate(rx, ry);
+    ctx.rotate(tilt);
+    ctx.drawImage(imgs.titleRonta, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
   }
 }
 
